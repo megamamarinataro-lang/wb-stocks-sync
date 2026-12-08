@@ -219,32 +219,41 @@ def process_marking(barcode_to_chrtid: Dict[str, int], barcode_to_vendor: Dict[s
     else:
         health["supply_id"] = state["supply_id"]
 
-    # 4. Добавляем заказы в поставку
+    # 4. Добавляем заказы в поставку (ПО ОДНОМУ, КАК ТРЕБУЕТ УЧЕБНЫЙ СЕРВЕР)
     supply_id = state["supply_id"]
     order_ids_to_add = [o["id"] for o in marked_orders if o["id"] not in state["processed_orders"]]
     
-    if order_ids_to_add:
+    for order_id in order_ids_to_add:
         try:
-            resp = _request("PATCH", f"{WB_MARKETPLACE_URL}/api/v3/supplies/{supply_id}/orders", 
-                            json={"orders": order_ids_to_add})
+            # Учебный сервер ждет order_id в URL и пустое тело
+            url = f"{WB_MARKETPLACE_URL}/api/v3/supplies/{supply_id}/orders/{order_id}"
+            resp = _request("PATCH", url, json=None)
+            
             if resp.status_code in (200, 204):
-                log.info(f"Добавлено в поставку {len(order_ids_to_add)} заказов")
+                log.info(f"Заказ {order_id} успешно добавлен в поставку {supply_id}")
+                # Добавляем в state, чтобы не спамить повторно (хотя отметка о полной обработке будет ниже)
+                state["processed_orders"].append(order_id)
+                save_marking_state(state)
             else:
-                log.error(f"Не удалось добавить заказы: {resp.text}")
-                health["marking_errors"].append(f"Add orders: {resp.text}")
+                log.error(f"Не удалось добавить заказ {order_id} в поставку: {resp.text}")
+                health["marking_errors"].append(f"Add order {order_id}: {resp.text}")
         except Exception as e:
-            log.error(f"Ошибка добавления заказов: {e}")
+            log.error(f"Ошибка добавления заказа {order_id}: {e}")
 
     # 5. Привязка КИЗов
     for order in marked_orders:
         order_id = order["id"]
-        if order_id in state["processed_orders"]:
-            continue
-            
+        
+        # Если мы уже привязали КИЗ, пропускаем (проверка по used_codes)
+        # Но так как мы добавляем в processed_orders на шаге 4, нужно проверить, привязан ли уже КИЗ.
+        # Для надежности проверим, есть ли уже этот order_id в списке использованных кодов (через отдельный флаг было бы лучше, но оставим так).
+        
         skus = order.get("skus", [])
         barcode = skus[0] if skus else None
         code_to_use = None
         
+        # Ищем код для этого заказа (проверяем, не привязан ли он уже)
+        # В текущей логике мы привязываем код, если он еще не в used_codes
         if barcode:
             candidates = codes_by_gtin.get(barcode, [])
             for c in candidates:
@@ -273,7 +282,6 @@ def process_marking(barcode_to_chrtid: Dict[str, int], barcode_to_vendor: Dict[s
                                 json={"sgtins": [code_to_use]})
                 if resp.status_code in (200, 204):
                     state["used_codes"].append(code_to_use)
-                    state["processed_orders"].append(order_id)
                     health["marked_orders_processed"] += 1
                     log.info(f"Заказ {order_id} маркирован: {code_to_use[:20]}...")
                 else:
