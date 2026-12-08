@@ -1,229 +1,288 @@
 # stocks_sync.py
+import json
+import os
 import time
 import random
 import logging
 from datetime import datetime, timezone
-from typing import Dict, Set, List, Tuple, Optional
+from typing import Dict, List, Tuple, Optional
 
 import requests
-
 from config import (
-    WB_TOKEN, WB_MARKETPLACE_URL, WB_WAREHOUSE_ID,
-    BATCH_SIZE, STOCKS_FILE, REQUEST_TIMEOUT, STOCKS_BATCH_DELAY,
+    WB_TOKEN, WB_MARKETPLACE_URL, WB_WAREHOUSE_MAIN, WB_WAREHOUSE_LUBERTSY,
+    BATCH_SIZE, REQUEST_TIMEOUT, STOCKS_BATCH_DELAY, MARKING_STATE_FILE,
+    MARKED_VENDOR_CODES
 )
-from wb_client import read_stocks_from_csv, get_barcodes_and_chrtids
+from wb_client import read_stocks_from_csv, parse_marking_codes, get_barcodes_chrtids_vendors
 from log_config import setup_logging
 
-# Инициализация логов
 setup_logging(token=WB_TOKEN)
 log = logging.getLogger("stocks_sync")
 
-HEADERS = {
-    "Authorization": WB_TOKEN,
-    "Content-Type": "application/json",
-}
+HEADERS = {"Authorization": WB_TOKEN, "Content-Type": "application/json"}
 
-# ---------- Health state ----------
+# ---------- Health ----------
 health: Dict = {
     "status": "unknown",
     "last_sync_at": None,
     "last_success_at": None,
     "last_error": None,
-    "total_skus": 0,
-    "updated_skus": 0,
-    "zeroed_skus": 0,
-    "batches_total": 0,
-    "batches_failed": 0,
-    "http_400_count": 0,
-    "http_429_count": 0,
-    "warehouse_id": WB_WAREHOUSE_ID,
-    "problem_barcodes": [],
+    "warehouses": {
+        "main": {"id": WB_WAREHOUSE_MAIN, "name": "Основной", "updated": 0, "zeroed": 0, "failed": 0},
+        "lubertsy": {"id": WB_WAREHOUSE_LUBERTSY, "name": "Люберцы", "updated": 0, "zeroed": 0, "failed": 0},
+    },
     "csv_bad_rows": [],
     "csv_bad_count": 0,
-    "not_found_barcodes": [],  # <-- НОВОЕ ПОЛЕ
+    "not_found_barcodes": [],
+    "marked_orders_processed": 0,
+    "supply_id": None,
+    "marking_errors": [],
+    "last_marking_check_at": None,
 }
 
-def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+# ---------- State file ----------
+def load_marking_state() -> dict:
+    if os.path.exists(MARKING_STATE_FILE):
+        try:
+            with open(MARKING_STATE_FILE, 'r', encoding='utf-8') as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {"supply_id": None, "processed_orders": [], "used_codes": []}
 
-def _request_with_retry(method: str, url: str, max_attempts: int = 5, **kwargs) -> requests.Response:
-    last_resp = None
-    for attempt in range(1, max_attempts + 1):
+def save_marking_state(state: dict):
+    try:
+        with open(MARKING_STATE_FILE, 'w', encoding='utf-8') as f:
+            json.dump(state, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        log.error(f"Не удалось сохранить состояние маркировки: {e}")
+
+# ---------- HTTP ----------
+def _request(method: str, url: str, **kwargs) -> requests.Response:
+    for attempt in range(1, 6):
         try:
             resp = requests.request(method, url, headers=HEADERS, timeout=REQUEST_TIMEOUT, **kwargs)
         except requests.RequestException as e:
-            log.error("Сетевая ошибка (попытка %d/%d): %s", attempt, max_attempts, e)
-            health["last_error"] = f"network: {e}"
-            if attempt == max_attempts:
-                raise
-            time.sleep(2 ** (attempt - 1))
+            if attempt == 5: raise
+            time.sleep(2)
             continue
 
-        if resp.status_code != 429:
-            return resp
+        if resp.status_code == 429:
+            retry = resp.headers.get("X-Ratelimit-Retry", "2")
+            try: wait = float(retry)
+            except: wait = 2.0
+            log.warning(f"429, ждём {wait} сек...")
+            time.sleep(wait + random.uniform(0, 0.5))
+            continue
 
-        last_resp = resp
-        health["http_429_count"] += 1
+        if resp.status_code == 503:
+            log.warning(f"503 Service Unavailable, ждём 5 сек (попытка {attempt}/5)...")
+            time.sleep(5)
+            continue
 
-        retry_after = resp.headers.get("X-Ratelimit-Retry")
-        base = float(retry_after) if retry_after else 2.0 ** (attempt - 1)
-        wait = base + base * random.uniform(0, 0.25)
-        
-        log.warning("429 от WB (попытка %d/%d). Ждём %.1f с", attempt, max_attempts, wait)
-        time.sleep(wait)
+        return resp
+    raise requests.RequestException("Max retries")
 
-    log.error("429 не ушёл после %d попыток", max_attempts)
-    return last_resp
-
-def _push_batch(batch: List[Dict[str, int]]) -> Tuple[bool, str, List[str]]:
-    url = f"{WB_MARKETPLACE_URL}/api/v3/stocks/{WB_WAREHOUSE_ID}"
-    payload = {"stocks": batch}
-    # Для отчета собираем исходные баркоды (даже если в batch ушел chrtId)
-    batch_barcodes = [str(item.get("barcode", item.get("sku"))) for item in batch]
-
+def _push_stocks(warehouse_id: int, updates: List[dict]) -> Tuple[bool, str]:
+    url = f"{WB_MARKETPLACE_URL}/api/v3/stocks/{warehouse_id}"
+    payload = {"stocks": [{"chrtId": u["chrtId"], "amount": u["amount"]} for u in updates]}
     try:
-        resp = _request_with_retry("PUT", url, json=payload)
-    except requests.RequestException as e:
-        return False, f"network: {e}", batch_barcodes
+        resp = _request("PUT", url, json=payload)
+        if resp.status_code in (200, 204):
+            return True, ""
+        return False, f"HTTP {resp.status_code}: {resp.text[:500]}"
+    except Exception as e:
+        return False, str(e)
 
-    if resp.status_code in (200, 204):
-        log.info("Батч %d SKU отправлен успешно (HTTP %d)", len(batch), resp.status_code)
-        return True, "", []
-
-    if resp.status_code == 400:
-        health["http_400_count"] += 1
-        body_preview = resp.text[:2000]
-        log.error("400 Bad Request. Батч %d SKU. Ответ: %s", len(batch), body_preview)
-        try:
-            err_json = resp.json()
-            msg = err_json.get("message") or err_json.get("code") or resp.text[:500]
-            bad = err_json.get("data") or err_json.get("skus") or err_json.get("errors")
-            if isinstance(bad, list) and bad:
-                extracted = [str(i.get("sku") or i.get("barcode")) for i in bad if isinstance(i, dict)]
-                if extracted:
-                    return False, f"400: {msg}", extracted
-        except ValueError:
-            msg = resp.text[:500]
-        return False, f"400: {msg}", batch_barcodes
-
-    log.error("HTTP %d. Батч %d SKU. Ответ: %s", resp.status_code, len(batch), resp.text[:1000])
-    return False, f"HTTP {resp.status_code}: {resp.text[:500]}", batch_barcodes
-
-
+# ---------- Sync Logic ----------
 def sync_stocks() -> Dict:
     health.update({
-        "status": "running", "last_sync_at": _now_iso(), "last_error": None,
-        "total_skus": 0, "updated_skus": 0, "zeroed_skus": 0,
-        "batches_total": 0, "batches_failed": 0, "http_400_count": 0,
-        "http_429_count": 0, "problem_barcodes": [], "csv_bad_rows": [], 
-        "csv_bad_count": 0, "not_found_barcodes": [],
+        "status": "running", "last_sync_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "last_error": None, "csv_bad_rows": [], "csv_bad_count": 0, "not_found_barcodes": [],
+        "marked_orders_processed": 0, "marking_errors": []
     })
-    log.info("=== Старт синхронизации (склад %s) ===", WB_WAREHOUSE_ID)
+    log.info("=== Старт синхронизации остатков ===")
 
-    # 1. Локальные остатки
-    try:
-        csv_stocks, bad_rows = read_stocks_from_csv(STOCKS_FILE)
-    except Exception as e:
-        log.exception("Не удалось прочитать CSV: %s", e)
-        csv_stocks, bad_rows = {}, []
-
+    # 1. CSV
+    csv_stocks, bad_rows = read_stocks_from_csv()
     health["csv_bad_rows"] = bad_rows
     health["csv_bad_count"] = len(bad_rows)
-    log.info("Из CSV прочитано %d баркодов, битых строк: %d", len(csv_stocks), len(bad_rows))
-    for bad in bad_rows:
-        log.warning("Битый CSV, строка %s: баркод=%r, остаток=%r (%s)",
-                    bad['row'], bad['barcode'], bad['raw'], bad['reason'])
+    log.info(f"CSV: Основной {len(csv_stocks['Основной'])} строк, Люберцы {len(csv_stocks['Люберцы'])} строк, битых {len(bad_rows)}")
 
-    # 2. Баркоды из WB
+    # 2. Карточки
+    barcode_to_chrtid, barcode_to_vendor = get_barcodes_chrtids_vendors()
+    health["not_found_barcodes"] = sorted(set(csv_stocks["Основной"].keys()) | set(csv_stocks["Люберцы"].keys()) - set(barcode_to_chrtid.keys()))
+
+    # 3. Синхронизация складов
+    for wh_key, wh_name in [("main", "Основной"), ("lubertsy", "Люберцы")]:
+        wh_id = health["warehouses"][wh_key]["id"]
+        local_stocks = csv_stocks[wh_name]
+        updates = []
+
+        for bc, qty in local_stocks.items():
+            if bc in barcode_to_chrtid:
+                updates.append({"chrtId": barcode_to_chrtid[bc], "amount": qty})
+            else:
+                health["not_found_barcodes"].append(bc)
+
+        to_zero_bcs = set(barcode_to_chrtid.keys()) - set(local_stocks.keys()) - {b['barcode'] for b in bad_rows}
+        for bc in to_zero_bcs:
+            updates.append({"chrtId": barcode_to_chrtid[bc], "amount": 0})
+
+        health["warehouses"][wh_key]["updated"] = len(local_stocks)
+        health["warehouses"][wh_key]["zeroed"] = len(to_zero_bcs)
+
+        failed = 0
+        for i in range(0, len(updates), BATCH_SIZE):
+            batch = updates[i:i+BATCH_SIZE]
+            ok, err = _push_stocks(wh_id, batch)
+            if not ok:
+                failed += len(batch)
+                log.error(f"[{wh_name}] Батч упал: {err}")
+                health["last_error"] = err
+            if i + BATCH_SIZE < len(updates):
+                time.sleep(STOCKS_BATCH_DELAY)
+        health["warehouses"][wh_key]["failed"] = failed
+
+    # 4. Маркировка и поставки
     try:
-        wb_map = get_barcodes_and_chrtids()
+        process_marking(barcode_to_chrtid, barcode_to_vendor)
     except Exception as e:
-        log.exception("Не удалось получить баркоды из WB: %s", e)
-        health["status"] = "error"
-        health["last_error"] = f"wb_client: {e}"
-        return health
-    
-    log.info("Из карточек WB получено %d баркодов", len(wb_map))
+        log.exception(f"Ошибка маркировки: {e}")
+        health["marking_errors"].append(str(e))
 
-    # 3. Формируем список обновлений
-    updates = []
-    not_found = set()  # <-- Собираем баркоды, которых нет в WB
-
-    for barcode, qty in csv_stocks.items():
-        if barcode in wb_map:
-            updates.append({
-                "chrtId": wb_map[barcode],
-                "amount": qty,
-                "barcode": barcode
-            })
-        else:
-            not_found.add(barcode)
-            log.warning("Баркод %s из CSV не найден в карточках WB!", barcode)
-
-    health["not_found_barcodes"] = sorted(not_found)
-
-    # Битые баркоды не трогаем
-    bad_barcodes = {b['barcode'] for b in bad_rows if b['barcode']}
-
-    # Обнуляем те, что есть в WB, нет в CSV и не являются битыми
-    csv_keys = set(csv_stocks.keys())
-    to_zero = set(wb_map.keys()) - csv_keys - bad_barcodes
-    
-    for barcode in to_zero:
-        updates.append({
-            "chrtId": wb_map[barcode],
-            "amount": 0,
-            "barcode": barcode
-        })
-
-    health["total_skus"] = len(updates)
-    health["zeroed_skus"] = len(to_zero)
-    log.info("К обновлению: %d SKU (из них обнулить: %d)", len(updates), len(to_zero))
-
-    if not updates:
-        log.info("Нечего обновлять — синхронизация завершена")
+    # Итог
+    all_failed = sum(wh["failed"] for wh in health["warehouses"].values())
+    if all_failed == 0 and not health["marking_errors"]:
         health["status"] = "ok"
-        health["last_success_at"] = _now_iso()
-        return health
-
-    # 4. Батчи
-    failed_batches = 0
-    problem_set = set()
-
-    for i in range(0, len(updates), BATCH_SIZE):
-        batch = updates[i : i + BATCH_SIZE]
-        health["batches_total"] += 1
-        
-        ok, err, problem_skus = _push_batch(batch)
-
-        if ok:
-            health["updated_skus"] += len(batch)
-        else:
-            failed_batches += 1
-            health["batches_failed"] += 1
-            health["last_error"] = err
-            problem_set.update(problem_skus)
-
-        if i + BATCH_SIZE < len(updates):
-            time.sleep(STOCKS_BATCH_DELAY)
-
-    health["problem_barcodes"] = sorted(problem_set)
-
-    # 5. Итог
-    if failed_batches == 0:
-        health["status"] = "ok"
-        health["last_success_at"] = _now_iso()
-        log.info("=== Синхронизация завершена успешно: %d SKU ===", health["updated_skus"])
-    elif health["updated_skus"] > 0:
+        health["last_success_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    elif all_failed < health["warehouses"]["main"]["updated"] + health["warehouses"]["lubertsy"]["updated"]:
         health["status"] = "degraded"
-        log.warning("=== Завершено частично: %d/%d SKU, ошибок: %d ===", health["updated_skus"], health["total_skus"], failed_batches)
     else:
         health["status"] = "error"
-        log.error("=== Синхронизация провалена: все батчи упали ===")
-
+        
+    log.info(f"=== Синхронизация завершена. Статус: {health['status']} ===")
     return health
 
-if __name__ == "__main__":
-    import json
-    result = sync_stocks()
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+def process_marking(barcode_to_chrtid: Dict[str, int], barcode_to_vendor: Dict[str, str]):
+    state = load_marking_state()
+    codes_by_gtin = parse_marking_codes()
+    
+    # 1. Получаем новые заказы
+    try:
+        resp = _request("GET", f"{WB_MARKETPLACE_URL}/api/v3/orders/new")
+        if resp.status_code != 200:
+            log.warning(f"Не удалось получить заказы: {resp.status_code} {resp.text[:200]}")
+            health["last_marking_check_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            return
+        orders = resp.json().get("orders", [])
+    except Exception as e:
+        log.error(f"Ошибка запроса заказов: {e}")
+        health["marking_errors"].append(str(e))
+        return
+    
+    # 2. Фильтруем маркированные
+    marked_orders = []
+    for order in orders:
+        article = order.get("article", "")
+        required_meta = order.get("requiredMeta", [])
+        
+        is_marked = (article in MARKED_VENDOR_CODES) or ("sgtin" in required_meta)
+        
+        if is_marked:
+            marked_orders.append(order)
+            
+    if not marked_orders:
+        health["last_marking_check_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        return
+
+    log.info(f"Найдено {len(marked_orders)} маркированных заказов для обработки.")
+
+    # 3. Создаем поставку (если нет)
+    if not state.get("supply_id"):
+        try:
+            resp = _request("POST", f"{WB_MARKETPLACE_URL}/api/v3/supplies", json={"name": "Маркировка FBS"})
+            if resp.status_code in (200, 201):
+                supply_id = resp.json().get("id")
+                state["supply_id"] = supply_id
+                health["supply_id"] = supply_id
+                save_marking_state(state)
+                log.info(f"Создана поставка: {supply_id}")
+            else:
+                log.error(f"Не удалось создать поставку: {resp.text}")
+                health["marking_errors"].append(f"Supply creation: {resp.text}")
+                return
+        except Exception as e:
+            log.error(f"Ошибка создания поставки: {e}")
+            health["marking_errors"].append(str(e))
+            return
+    else:
+        health["supply_id"] = state["supply_id"]
+
+    # 4. Добавляем заказы в поставку
+    supply_id = state["supply_id"]
+    order_ids_to_add = [o["id"] for o in marked_orders if o["id"] not in state["processed_orders"]]
+    
+    if order_ids_to_add:
+        try:
+            resp = _request("PATCH", f"{WB_MARKETPLACE_URL}/api/v3/supplies/{supply_id}/orders", 
+                            json={"orders": order_ids_to_add})
+            if resp.status_code in (200, 204):
+                log.info(f"Добавлено в поставку {len(order_ids_to_add)} заказов")
+            else:
+                log.error(f"Не удалось добавить заказы: {resp.text}")
+                health["marking_errors"].append(f"Add orders: {resp.text}")
+        except Exception as e:
+            log.error(f"Ошибка добавления заказов: {e}")
+
+    # 5. Привязка КИЗов
+    for order in marked_orders:
+        order_id = order["id"]
+        if order_id in state["processed_orders"]:
+            continue
+            
+        skus = order.get("skus", [])
+        barcode = skus[0] if skus else None
+        code_to_use = None
+        
+        if barcode:
+            candidates = codes_by_gtin.get(barcode, [])
+            for c in candidates:
+                if c not in state["used_codes"]:
+                    code_to_use = c
+                    break
+            if not code_to_use:
+                stripped_bc = barcode.lstrip('0')
+                candidates = codes_by_gtin.get(stripped_bc, [])
+                for c in candidates:
+                    if c not in state["used_codes"]:
+                        code_to_use = c
+                        break
+                    
+        if not code_to_use:
+            for gtin, codes in codes_by_gtin.items():
+                for c in codes:
+                    if c not in state["used_codes"]:
+                        code_to_use = c
+                        break
+                if code_to_use: break
+                
+        if code_to_use:
+            try:
+                resp = _request("PUT", f"{WB_MARKETPLACE_URL}/api/v3/orders/{order_id}/meta/sgtin", 
+                                json={"sgtins": [code_to_use]})
+                if resp.status_code in (200, 204):
+                    state["used_codes"].append(code_to_use)
+                    state["processed_orders"].append(order_id)
+                    health["marked_orders_processed"] += 1
+                    log.info(f"Заказ {order_id} маркирован: {code_to_use[:20]}...")
+                else:
+                    log.error(f"Не удалось привязать КИЗ к {order_id}: {resp.text}")
+                    health["marking_errors"].append(f"SGTIN {order_id}: {resp.text}")
+            except Exception as e:
+                log.error(f"Ошибка привязки КИЗ: {e}")
+        else:
+            log.warning(f"Нет свободных кодов для заказа {order_id}")
+
+    save_marking_state(state)
+    health["last_marking_check_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")

@@ -2,34 +2,31 @@
 import csv
 import os
 import time
-import requests
-from typing import Dict, List, Tuple
+import re
+import logging
+from typing import Dict, List, Tuple, Set
 
-from config import WB_TOKEN, WB_CONTENT_URL
+import requests
+from config import WB_TOKEN, WB_CONTENT_URL, STOCKS_FILE, MARKING_FILE
 from log_config import setup_logging
 
-# Настраиваем логгер для этого модуля
 setup_logging(token=WB_TOKEN)
-import logging
 log = logging.getLogger("wb_client")
 
-HEADERS = {
-    "Authorization": WB_TOKEN,
-    "Content-Type": "application/json"
-}
+HEADERS = {"Authorization": WB_TOKEN, "Content-Type": "application/json"}
 
-def read_stocks_from_csv(file_path: str = "stocks.csv") -> Tuple[Dict[str, int], List[dict]]:
+def read_stocks_from_csv(file_path: str = STOCKS_FILE) -> Tuple[Dict[str, Dict[str, int]], List[dict]]:
     """
-    Читает CSV с разделителем ';' и заголовком 'баркод;остаток'.
-    Возвращает (stocks, bad_rows):
-      stocks   — {barcode: quantity} только для корректных строк
-      bad_rows — список словарей {'row': N, 'barcode': ..., 'raw': ..., 'reason': ...}
+    Читает CSV с колонками: баркод;склад;остаток
+    Возвращает:
+      stocks_by_warehouse: {'Основной': {barcode: qty}, 'Люберцы': {barcode: qty}}
+      bad_rows: список ошибок
     """
-    stocks: Dict[str, int] = {}
+    stocks: Dict[str, Dict[str, int]] = {"Основной": {}, "Люберцы": {}}
     bad_rows: List[dict] = []
 
     if not os.path.exists(file_path):
-        log.warning(f"Файл {file_path} не найден. Возвращаю пустой список остатков.")
+        log.warning(f"Файл {file_path} не найден.")
         return stocks, bad_rows
 
     try:
@@ -37,41 +34,74 @@ def read_stocks_from_csv(file_path: str = "stocks.csv") -> Tuple[Dict[str, int],
             reader = csv.DictReader(f, delimiter=';')
             for line_no, row in enumerate(reader, start=2):
                 barcode = (row.get('баркод') or '').strip()
+                warehouse = (row.get('склад') or '').strip()
                 raw_qty = (row.get('остаток') or '').strip()
 
                 if not barcode:
                     bad_rows.append({'row': line_no, 'barcode': '', 'raw': raw_qty, 'reason': 'пустой баркод'})
                     continue
-
+                if warehouse not in ("Основной", "Люберцы"):
+                    bad_rows.append({'row': line_no, 'barcode': barcode, 'raw': warehouse, 'reason': 'неизвестный склад'})
+                    continue
                 if raw_qty == '':
                     bad_rows.append({'row': line_no, 'barcode': barcode, 'raw': raw_qty, 'reason': 'пустой остаток'})
                     continue
-
                 try:
                     qty = int(raw_qty)
                 except ValueError:
                     bad_rows.append({'row': line_no, 'barcode': barcode, 'raw': raw_qty, 'reason': 'не целое число'})
                     continue
-
                 if qty < 0:
                     bad_rows.append({'row': line_no, 'barcode': barcode, 'raw': raw_qty, 'reason': 'отрицательный остаток'})
                     continue
 
-                stocks[barcode] = qty
+                stocks[warehouse][barcode] = qty
     except Exception as e:
         log.exception(f"Ошибка при чтении CSV: {e}")
 
     return stocks, bad_rows
 
-
-def get_barcodes_and_chrtids() -> Dict[str, int]:
+def parse_marking_codes(file_path: str = MARKING_FILE) -> Dict[str, List[str]]:
     """
-    Получает все баркоды и их chrtId из карточек товаров WB.
-    Возвращает словарь {barcode: chrtId}.
+    Читает файл с кодами маркировки.
+    Возвращает {gtin: [code1, code2, ...]}.
+    GTIN извлекается из строки вида: 0102002384853812219UlJ3GJhPlzJM 93YDnv
+    (после '01' идут 14 цифр).
+    """
+    codes_by_gtin: Dict[str, List[str]] = {}
+    if not os.path.exists(file_path):
+        log.warning(f"Файл маркировки {file_path} не найден.")
+        return codes_by_gtin
+
+    with open(file_path, 'r', encoding='utf-8') as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            # Ищем шаблон: 01 + 14 цифр
+            match = re.search(r'01(\d{14})', line)
+            if match:
+                gtin = match.group(1)
+                # GTIN в коде маркировки обычно без ведущих нулей, баркод тоже
+                # Попробуем сохранить как есть и без ведущих нулей
+                codes_by_gtin.setdefault(gtin, []).append(line)
+                # Дополнительно сохраним вариант без ведущих нулей, чтобы сверять с баркодом
+                stripped = gtin.lstrip('0')
+                if stripped and stripped != gtin:
+                    codes_by_gtin.setdefault(stripped, []).append(line)
+            else:
+                log.warning(f"Не удалось извлечь GTIN из строки: {line[:50]}...")
+    return codes_by_gtin
+
+def get_barcodes_chrtids_vendors() -> Tuple[Dict[str, int], Dict[str, str]]:
+    """
+    Возвращает два словаря:
+      barcode_to_chrtid: {barcode: chrtId}
+      barcode_to_vendor: {barcode: vendorCode}
     """
     barcode_to_chrtid: Dict[str, int] = {}
+    barcode_to_vendor: Dict[str, str] = {}
     url = f"{WB_CONTENT_URL}/content/v2/get/cards/list"
-    
     payload = {
         "settings": {
             "sort": {"ascending": True},
@@ -79,46 +109,41 @@ def get_barcodes_and_chrtids() -> Dict[str, int]:
             "filter": {"withPhoto": -1}
         }
     }
-    
+
     while True:
         try:
-            response = requests.post(url, headers=HEADERS, json=payload, timeout=30)
-            
-            if response.status_code == 429:
-                log.warning("Получен 429 от WB (Content). Ждём 1 секунду...")
+            resp = requests.post(url, headers=HEADERS, json=payload, timeout=30)
+            if resp.status_code == 429:
+                log.warning("429 от Content API, ждём 1 сек...")
                 time.sleep(1)
                 continue
-            
-            response.raise_for_status()
-            data = response.json()
-            
+            resp.raise_for_status()
+            data = resp.json()
             cards = data.get("cards", [])
             if not cards:
                 break
-            
+
             for card in cards:
-                sizes = card.get("sizes", [])
-                for size in sizes:
-                    # В учебном API (и офиц. WB) chrtID лежит внутри size
+                vendor = card.get("vendorCode", "")
+                for size in card.get("sizes", []):
                     chrt_id = size.get("chrtID")
-                    skus = size.get("skus", [])
-                    for barcode in skus:
+                    for barcode in size.get("skus", []):
                         if barcode and chrt_id:
-                            barcode_to_chrtid[str(barcode).strip()] = int(chrt_id)
-            
+                            bc = str(barcode).strip()
+                            barcode_to_chrtid[bc] = int(chrt_id)
+                            if vendor:
+                                barcode_to_vendor[bc] = vendor
+
             cursor = data.get("cursor", {})
             total = cursor.get("total", 0)
-            
             if total < payload["settings"]["cursor"]["limit"]:
                 break
-            
             payload["settings"]["cursor"]["updatedAt"] = cursor.get("updatedAt")
             payload["settings"]["cursor"]["nmID"] = cursor.get("nmID")
             time.sleep(0.65)
-            
-        except requests.exceptions.RequestException as e:
-            log.error(f"Ошибка при запросе к WB Content API: {e}")
+        except Exception as e:
+            log.error(f"Ошибка получения карточек: {e}")
             break
-            
-    log.info(f"Получено {len(barcode_to_chrtid)} связок баркод -> chrtId из WB.")
-    return barcode_to_chrtid
+
+    log.info(f"Загружено {len(barcode_to_chrtid)} связок баркод->chrtId, {len(barcode_to_vendor)} с vendorCode.")
+    return barcode_to_chrtid, barcode_to_vendor
