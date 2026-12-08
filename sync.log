@@ -2894,3 +2894,117 @@
 2026-12-08 17:13:10 [INFO] stocks_sync: Батч 31 SKU отправлен успешно (HTTP 204)
 2026-12-08 17:13:10 [INFO] stocks_sync: === Синхронизация завершена успешно: 3031 SKU ===
 2026-12-08 17:13:10 [INFO] app: Следующий проход через 60 сек
+2026-12-08 17:53:04 [INFO] app: === Режим --once: один проход ===
+2026-12-08 17:53:04 [INFO] stocks_sync: === Старт синхронизации (склад 196322) ===
+2026-12-08 17:53:04 [INFO] stocks_sync: Из CSV прочитано 3030 баркодов, битых строк: 5
+2026-12-08 17:53:04 [WARNING] stocks_sync: Битый CSV, строка 127: баркод='2080980732847', остаток='н/д' (не целое число)
+2026-12-08 17:53:04 [WARNING] stocks_sync: Битый CSV, строка 1909: баркод='2070049786508', остаток='12,5' (не целое число)
+2026-12-08 17:53:04 [WARNING] stocks_sync: Битый CSV, строка 1977: баркод='2013429797794', остаток='-1' (отрицательный остаток)
+2026-12-08 17:53:04 [WARNING] stocks_sync: Битый CSV, строка 2196: баркод='2057330263672', остаток='-3' (отрицательный остаток)
+2026-12-08 17:53:04 [WARNING] stocks_sync: Битый CSV, строка 2580: баркод='2084664981941', остаток='' (пустой остаток)
+2026-12-08 17:53:04 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:04 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:04 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:44 [INFO] app: === Режим --once: один проход ===
+2026-12-08 17:53:44 [INFO] stocks_sync: === Старт синхронизации (склад 196322) ===
+2026-12-08 17:53:44 [INFO] stocks_sync: Из CSV прочитано 3030 баркодов, битых строк: 5
+2026-12-08 17:53:44 [WARNING] stocks_sync: Битый CSV, строка 127: баркод='2080980732847', остаток='н/д' (не целое число)
+2026-12-08 17:53:44 [WARNING] stocks_sync: Битый CSV, строка 1909: баркод='2070049786508', остаток='12,5' (не целое число)
+2026-12-08 17:53:44 [WARNING] stocks_sync: Битый CSV, строка 1977: баркод='2013429797794', остаток='-1' (отрицательный остаток)
+2026-12-08 17:53:44 [WARNING] stocks_sync: Битый CSV, строка 2196: баркод='2057330263672', остаток='-3' (отрицательный остаток)
+2026-12-08 17:53:44 [WARNING] stocks_sync: Битый CSV, строка 2580: баркод='2084664981941', остаток='' (пустой остаток)
+2026-12-08 17:53:44 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:44 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:44 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:45 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90241
+2026-12-08 17:53:45 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90241
+2026-12-08 17:53:45 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90241
+2026-12-08 17:53:45 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:45 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:45 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:45 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 89837
+2026-12-08 17:53:45 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 89837
+2026-12-08 17:53:45 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 89837
+2026-12-08 17:53:46 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:46 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:46 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:46 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90127
+2026-12-08 17:53:46 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90127
+2026-12-08 17:53:46 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90127
+2026-12-08 17:53:47 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:47 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:47 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:47 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90289
+2026-12-08 17:53:47 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90289
+2026-12-08 17:53:47 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90289
+2026-12-08 17:53:48 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:48 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:48 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:48 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90241
+2026-12-08 17:53:48 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90241
+2026-12-08 17:53:48 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90241
+2026-12-08 17:53:49 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:49 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:49 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:49 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90257
+2026-12-08 17:53:49 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90257
+2026-12-08 17:53:49 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 90257
+2026-12-08 17:53:50 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:50 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:50 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): content-api.essentq.ru:443
+2026-12-08 17:53:50 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 2810
+2026-12-08 17:53:50 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 2810
+2026-12-08 17:53:50 [DEBUG] urllib3.connectionpool: https://content-api.essentq.ru:443 "POST /content/v2/get/cards/list HTTP/1.1" 200 2810
+2026-12-08 17:53:50 [INFO] wb_client: Получено 3036 связок баркод -> chrtId из WB.
+2026-12-08 17:53:50 [INFO] stocks_sync: Из карточек WB получено 3036 баркодов
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2003097216604 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2099853124870 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2074125428498 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2090660031269 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2063596480548 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2084225898626 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2039871944548 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2058722473020 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2036224845071 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2015775308938 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2073508859966 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2085576187155 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2060812203783 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2092360491404 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2071016005110 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2023645077518 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2065511306803 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2098112738841 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2049102629519 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [WARNING] stocks_sync: Баркод 2004517516786 из CSV не найден в карточках WB!
+2026-12-08 17:53:50 [INFO] stocks_sync: К обновлению: 3031 SKU (из них обнулить: 21)
+2026-12-08 17:53:50 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): marketplace-api.essentq.ru:443
+2026-12-08 17:53:50 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): marketplace-api.essentq.ru:443
+2026-12-08 17:53:50 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): marketplace-api.essentq.ru:443
+2026-12-08 17:53:51 [DEBUG] urllib3.connectionpool: https://marketplace-api.essentq.ru:443 "PUT /api/v3/stocks/196322 HTTP/1.1" 204 0
+2026-12-08 17:53:51 [DEBUG] urllib3.connectionpool: https://marketplace-api.essentq.ru:443 "PUT /api/v3/stocks/196322 HTTP/1.1" 204 0
+2026-12-08 17:53:51 [DEBUG] urllib3.connectionpool: https://marketplace-api.essentq.ru:443 "PUT /api/v3/stocks/196322 HTTP/1.1" 204 0
+2026-12-08 17:53:51 [INFO] stocks_sync: Батч 1000 SKU отправлен успешно (HTTP 204)
+2026-12-08 17:53:51 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): marketplace-api.essentq.ru:443
+2026-12-08 17:53:51 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): marketplace-api.essentq.ru:443
+2026-12-08 17:53:51 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): marketplace-api.essentq.ru:443
+2026-12-08 17:53:52 [DEBUG] urllib3.connectionpool: https://marketplace-api.essentq.ru:443 "PUT /api/v3/stocks/196322 HTTP/1.1" 204 0
+2026-12-08 17:53:52 [DEBUG] urllib3.connectionpool: https://marketplace-api.essentq.ru:443 "PUT /api/v3/stocks/196322 HTTP/1.1" 204 0
+2026-12-08 17:53:52 [DEBUG] urllib3.connectionpool: https://marketplace-api.essentq.ru:443 "PUT /api/v3/stocks/196322 HTTP/1.1" 204 0
+2026-12-08 17:53:52 [INFO] stocks_sync: Батч 1000 SKU отправлен успешно (HTTP 204)
+2026-12-08 17:53:52 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): marketplace-api.essentq.ru:443
+2026-12-08 17:53:52 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): marketplace-api.essentq.ru:443
+2026-12-08 17:53:52 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): marketplace-api.essentq.ru:443
+2026-12-08 17:53:53 [DEBUG] urllib3.connectionpool: https://marketplace-api.essentq.ru:443 "PUT /api/v3/stocks/196322 HTTP/1.1" 204 0
+2026-12-08 17:53:53 [DEBUG] urllib3.connectionpool: https://marketplace-api.essentq.ru:443 "PUT /api/v3/stocks/196322 HTTP/1.1" 204 0
+2026-12-08 17:53:53 [DEBUG] urllib3.connectionpool: https://marketplace-api.essentq.ru:443 "PUT /api/v3/stocks/196322 HTTP/1.1" 204 0
+2026-12-08 17:53:53 [INFO] stocks_sync: Батч 1000 SKU отправлен успешно (HTTP 204)
+2026-12-08 17:53:53 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): marketplace-api.essentq.ru:443
+2026-12-08 17:53:53 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): marketplace-api.essentq.ru:443
+2026-12-08 17:53:53 [DEBUG] urllib3.connectionpool: Starting new HTTPS connection (1): marketplace-api.essentq.ru:443
+2026-12-08 17:53:54 [DEBUG] urllib3.connectionpool: https://marketplace-api.essentq.ru:443 "PUT /api/v3/stocks/196322 HTTP/1.1" 204 0
+2026-12-08 17:53:54 [DEBUG] urllib3.connectionpool: https://marketplace-api.essentq.ru:443 "PUT /api/v3/stocks/196322 HTTP/1.1" 204 0
+2026-12-08 17:53:54 [DEBUG] urllib3.connectionpool: https://marketplace-api.essentq.ru:443 "PUT /api/v3/stocks/196322 HTTP/1.1" 204 0
+2026-12-08 17:53:54 [INFO] stocks_sync: Батч 31 SKU отправлен успешно (HTTP 204)
+2026-12-08 17:53:54 [INFO] stocks_sync: === Синхронизация завершена успешно: 3031 SKU ===
+2026-12-08 17:53:54 [INFO] app: === Результат: ok ===
